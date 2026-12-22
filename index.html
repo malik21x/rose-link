@@ -1,85 +1,158 @@
 <!DOCTYPE html>
-<html lang="ar">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>وردة</title>
+  <title>وردة تفاعلية</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #0d0f14;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+      background: #0b0d12;
+      color: #f3f4f6;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      width: min(94vw, 520px);
+      background: #141822;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: 0 18px 45px rgba(0,0,0,.55);
     }
     canvas {
-      background: #ffffff;
-      border-radius: 16px;
-      box-shadow: 0 12px 35px rgba(0,0,0,.45);
-      max-width: 95vw;
+      width: 100%;
       height: auto;
+      display: block;
+      background: #ffffff;
+      border-radius: 14px;
+      cursor: pointer;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      justify-content: center;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #e11d48;
+      color: #fff;
+      transition: transform .12s ease, opacity .15s ease;
+    }
+    button.secondary {
+      background: #262d3d;
+      color: #e5e7eb;
+    }
+    button:active { transform: scale(.97); }
+    .msg {
+      min-height: 22px;
+      font-size: 14px;
+      color: #fda4af;
+      text-align: center;
     }
   </style>
 </head>
 <body>
-  <canvas id="c" width="700" height="700"></canvas>
+  <div class="card">
+    <canvas id="c" width="700" height="700"></canvas>
+    <div class="controls">
+      <button id="replayBtn">إعادة الرسم</button>
+      <button id="speedBtn" class="secondary">السرعة: 1x</button>
+      <button id="instantBtn" class="secondary">إظهار الكل</button>
+    </div>
+  </div>
+  <div class="msg" id="msg">اضغط على الوردة لتأثير خاص</div>
+
   <script>
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
+    const msg = document.getElementById("msg");
 
-    // محاكاة مبسطة لحركة turtle في مركز اللوحة
+    // تسجيل خطوات الرسم (مسارات + تعبئة + لون)
+    const steps = [];
     let x = canvas.width / 2 + 10;
     let y = canvas.height / 2 + 10;
-    let angle = 0; // بالدرجات، 0 = يمين، عكس عقارب الساعة موجب
+    let angle = 0;
     let penDown = true;
-    let filling = false;
-    let fillColor = "red";
+    let currentFill = null;
+    let currentPath = [];
+    let currentStroke = "#111";
+    let currentWidth = 2;
 
     const rad = d => (d * Math.PI) / 180;
+
+    function flushPath() {
+      if (currentPath.length > 1) {
+        steps.push({
+          points: currentPath.slice(),
+          fill: currentFill,
+          stroke: currentStroke,
+          lineWidth: currentWidth
+        });
+      }
+      currentPath = [];
+    }
+
+    function beginShape(fillColor = null) {
+      flushPath();
+      currentFill = fillColor;
+      currentPath = [{ x, y, draw: false }];
+    }
+
+    function endShape() {
+      flushPath();
+      currentFill = null;
+    }
 
     function goto(nx, ny) {
       const cx = canvas.width / 2 + nx;
       const cy = canvas.height / 2 - ny;
-      if (penDown) ctx.lineTo(cx, cy);
-      else ctx.moveTo(cx, cy);
-      x = cx; y = cy;
+      currentPath.push({ x: cx, y: cy, draw: penDown });
+      x = cx;
+      y = cy;
     }
 
     function fd(dist) {
       const nx = x + Math.cos(rad(-angle)) * dist;
       const ny = y + Math.sin(rad(-angle)) * dist;
-      if (penDown) ctx.lineTo(nx, ny);
-      else ctx.moveTo(nx, ny);
-      x = nx; y = ny;
+      currentPath.push({ x: nx, y: ny, draw: penDown });
+      x = nx;
+      y = ny;
     }
 
     function circle(radius, extent = 360) {
-      const steps = Math.max(12, Math.abs(Math.round(extent / 6)));
-      const stepAngle = extent / steps;
+      const count = Math.max(12, Math.abs(Math.round(extent / 6)));
+      const stepAngle = extent / count;
       const sign = radius >= 0 ? 1 : -1;
       const r = Math.abs(radius);
 
-      for (let i = 0; i < steps; i++) {
-        const turn = sign * stepAngle;
-        angle += turn;
+      for (let i = 0; i < count; i++) {
+        angle += sign * stepAngle;
         const stepLen = 2 * Math.PI * r * (Math.abs(stepAngle) / 360);
         fd(stepLen);
       }
     }
 
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#111";
-    ctx.beginPath();
-
-    // البداية
+    // بناء مسار الوردة
     penDown = false;
     goto(10, -10);
     penDown = true;
 
-    // قاعدة الوردة
-    fillColor = "red";
-    ctx.beginPath();
-    ctx.moveTo(x, y);
+    beginShape("red");
     circle(10, 180);
     circle(25, 110);
     angle += 50;
@@ -104,13 +177,9 @@
     circle(150, 80);
     angle += 50;
     circle(150, 90);
-    ctx.fillStyle = fillColor;
-    ctx.fill();
-    ctx.stroke();
+    endShape();
 
-    // البتلة 1
-    ctx.beginPath();
-    ctx.moveTo(x, y);
+    beginShape(null);
     angle += 150;
     circle(-90, 70);
     angle += 20;
@@ -118,30 +187,25 @@
     angle = -60;
     circle(80, 98);
     circle(-90, 40);
-    ctx.stroke();
+    endShape();
 
-    // البتلة 2
-    ctx.beginPath();
-    ctx.moveTo(x, y);
+    beginShape(null);
     angle += 180;
     circle(90, 40);
     circle(-80, 98);
     angle = 83;
-    ctx.stroke();
+    endShape();
 
-    // الأوراق 1
     fd(30);
     angle += 90;
     fd(25);
     angle += 45;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
+
+    beginShape("green");
     circle(-80, 90);
     angle -= 90;
     circle(-80, 90);
-    ctx.fillStyle = "green";
-    ctx.fill();
-    ctx.stroke();
+    endShape();
 
     angle -= 135;
     fd(60);
@@ -150,25 +214,158 @@
     angle += 90;
     fd(80);
 
-    // الأوراق 2
     angle -= 90;
     angle -= 45;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
+
+    beginShape("green");
     circle(80, 90);
     angle += 90;
     circle(80, 90);
-    ctx.fillStyle = "green";
-    ctx.fill();
-    ctx.stroke();
+    endShape();
 
+    beginShape(null);
     angle += 135;
     fd(60);
     angle += 180;
     fd(60);
     angle -= 90;
     circle(200, 60);
-    ctx.stroke();
+    endShape();
+
+    // تسطيح النقاط للتحريك
+    const flat = [];
+    steps.forEach(s => {
+      for (let i = 1; i < s.points.length; i++) {
+        flat.push({
+          from: s.points[i - 1],
+          to: s.points[i],
+          fill: s.fill,
+          stroke: s.stroke,
+          lineWidth: s.lineWidth,
+          stepObj: s,
+          idx: i
+        });
+      }
+    });
+
+    let progress = 0;
+    let speed = 1;
+    let rafId = null;
+    let hearts = [];
+
+    function drawFrame(limit, showAll = false) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // رسم الأشكال المكتملة أو الجزئية
+      const drawnUpTo = new Map();
+      const maxIdx = showAll ? flat.length : Math.min(flat.length, Math.floor(limit));
+
+      for (let i = 0; i < maxIdx; i++) {
+        const item = flat[i];
+        drawnUpTo.set(item.stepObj, item.idx);
+      }
+
+      steps.forEach(s => {
+        const last = showAll ? s.points.length - 1 : (drawnUpTo.get(s) || 0);
+        if (last < 1) return;
+
+        ctx.beginPath();
+        ctx.moveTo(s.points[0].x, s.points[0].y);
+        for (let i = 1; i <= last; i++) {
+          const p = s.points[i];
+          if (p.draw) ctx.lineTo(p.x, p.y);
+          else ctx.moveTo(p.x, p.y);
+        }
+        if (s.fill && (showAll || last === s.points.length - 1)) {
+          ctx.fillStyle = s.fill;
+          ctx.fill();
+        }
+        ctx.strokeStyle = s.stroke;
+        ctx.lineWidth = s.lineWidth;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      });
+
+      // مؤشر القلم أثناء الرسم
+      if (!showAll && maxIdx < flat.length) {
+        const cur = flat[maxIdx].to;
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#e11d48";
+        ctx.fill();
+      }
+
+      // قلوب تفاعلية عند النقر
+      hearts = hearts.filter(h => h.alpha > 0.02);
+      hearts.forEach(h => {
+        ctx.save();
+        ctx.globalAlpha = h.alpha;
+        ctx.fillStyle = "#e11d48";
+        ctx.font = `${h.size}px sans-serif`;
+        ctx.fillText("♥", h.x, h.y);
+        ctx.restore();
+        h.y -= 1.4;
+        h.alpha -= 0.02;
+      });
+    }
+
+    function animate() {
+      progress += 2.2 * speed;
+      const done = progress >= flat.length;
+      drawFrame(progress, done);
+      if (!done || hearts.length > 0) {
+        rafId = requestAnimationFrame(animate);
+      } else {
+        msg.textContent = "اكتمل الرسم — اضغط على الوردة لإرسال قلوب";
+      }
+    }
+
+    function startAnim() {
+      cancelAnimationFrame(rafId);
+      progress = 0;
+      msg.textContent = "جاري الرسم...";
+      animate();
+    }
+
+    document.getElementById("replayBtn").onclick = startAnim;
+
+    const speeds = [1, 2, 4];
+    let sIdx = 0;
+    document.getElementById("speedBtn").onclick = (e) => {
+      sIdx = (sIdx + 1) % speeds.length;
+      speed = speeds[sIdx];
+      e.target.textContent = `السرعة: ${speed}x`;
+    };
+
+    document.getElementById("instantBtn").onclick = () => {
+      cancelAnimationFrame(rafId);
+      progress = flat.length;
+      drawFrame(flat.length, true);
+      msg.textContent = "تم إظهار الوردة كاملة";
+    };
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      for (let i = 0; i < 6; i++) {
+        hearts.push({
+          x: px + (Math.random() - 0.5) * 40,
+          y: py + (Math.random() - 0.5) * 20,
+          size: 18 + Math.random() * 14,
+          alpha: 1
+        });
+      }
+      if (progress >= flat.length) {
+        cancelAnimationFrame(rafId);
+        animate();
+      }
+    });
+
+    startAnim();
   </script>
 </body>
 </html>
