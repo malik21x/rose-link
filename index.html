@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>وردة</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0d0f14;
+    }
+    canvas {
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 12px 35px rgba(0,0,0,.45);
+      max-width: 95vw;
+      height: auto;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="700" height="700"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    // محاكاة مبسطة لحركة turtle في مركز اللوحة
+    let x = canvas.width / 2 + 10;
+    let y = canvas.height / 2 + 10;
+    let angle = 0; // بالدرجات، 0 = يمين، عكس عقارب الساعة موجب
+    let penDown = true;
+    let filling = false;
+    let fillColor = "red";
+
+    const rad = d => (d * Math.PI) / 180;
+
+    function goto(nx, ny) {
+      const cx = canvas.width / 2 + nx;
+      const cy = canvas.height / 2 - ny;
+      if (penDown) ctx.lineTo(cx, cy);
+      else ctx.moveTo(cx, cy);
+      x = cx; y = cy;
+    }
+
+    function fd(dist) {
+      const nx = x + Math.cos(rad(-angle)) * dist;
+      const ny = y + Math.sin(rad(-angle)) * dist;
+      if (penDown) ctx.lineTo(nx, ny);
+      else ctx.moveTo(nx, ny);
+      x = nx; y = ny;
+    }
+
+    function circle(radius, extent = 360) {
+      const steps = Math.max(12, Math.abs(Math.round(extent / 6)));
+      const stepAngle = extent / steps;
+      const sign = radius >= 0 ? 1 : -1;
+      const r = Math.abs(radius);
+
+      for (let i = 0; i < steps; i++) {
+        const turn = sign * stepAngle;
+        angle += turn;
+        const stepLen = 2 * Math.PI * r * (Math.abs(stepAngle) / 360);
+        fd(stepLen);
+      }
+    }
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#111";
+    ctx.beginPath();
+
+    // البداية
+    penDown = false;
+    goto(10, -10);
+    penDown = true;
+
+    // قاعدة الوردة
+    fillColor = "red";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    circle(10, 180);
+    circle(25, 110);
+    angle += 50;
+    circle(60, 45);
+    circle(20, 170);
+    angle -= 24;
+    fd(30);
+    angle += 10;
+    circle(30, 110);
+    fd(20);
+    angle += 40;
+    circle(90, 70);
+    circle(30, 150);
+    angle -= 30;
+    fd(15);
+    circle(80, 90);
+    angle += 15;
+    fd(45);
+    angle -= 165;
+    fd(20);
+    angle += 155;
+    circle(150, 80);
+    angle += 50;
+    circle(150, 90);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.stroke();
+
+    // البتلة 1
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    angle += 150;
+    circle(-90, 70);
+    angle += 20;
+    circle(75, 105);
+    angle = -60;
+    circle(80, 98);
+    circle(-90, 40);
+    ctx.stroke();
+
+    // البتلة 2
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    angle += 180;
+    circle(90, 40);
+    circle(-80, 98);
+    angle = 83;
+    ctx.stroke();
+
+    // الأوراق 1
+    fd(30);
+    angle += 90;
+    fd(25);
+    angle += 45;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    circle(-80, 90);
+    angle -= 90;
+    circle(-80, 90);
+    ctx.fillStyle = "green";
+    ctx.fill();
+    ctx.stroke();
+
+    angle -= 135;
+    fd(60);
+    angle += 180;
+    fd(85);
+    angle += 90;
+    fd(80);
+
+    // الأوراق 2
+    angle -= 90;
+    angle -= 45;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    circle(80, 90);
+    angle += 90;
+    circle(80, 90);
+    ctx.fillStyle = "green";
+    ctx.fill();
+    ctx.stroke();
+
+    angle += 135;
+    fd(60);
+    angle += 180;
+    fd(60);
+    angle -= 90;
+    circle(200, 60);
+    ctx.stroke();
+  </script>
+</body>
+</html>
