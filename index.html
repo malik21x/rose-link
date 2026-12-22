@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>وردة تفاعلية</title>
+  <title>Interactive Flower for Tuqa</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -13,359 +13,282 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      padding: 16px;
-      background: #0b0d12;
-      color: #f3f4f6;
+      gap: 12px;
+      padding: 12px;
+      background: #0d0f14;
       font-family: system-ui, -apple-system, sans-serif;
     }
-    .card {
-      width: min(94vw, 520px);
-      background: #141822;
-      border: 1px solid rgba(255,255,255,.1);
-      border-radius: 20px;
-      padding: 14px;
-      box-shadow: 0 18px 45px rgba(0,0,0,.55);
+    .wrap {
+      width: min(96vw, 720px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
     }
     canvas {
       width: 100%;
       height: auto;
       display: block;
-      background: #ffffff;
-      border-radius: 14px;
+      border-radius: 18px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.5);
       cursor: pointer;
+      touch-action: manipulation;
     }
     .controls {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-top: 12px;
       justify-content: center;
     }
     button {
       border: 0;
-      border-radius: 10px;
-      padding: 9px 14px;
+      border-radius: 999px;
+      padding: 10px 16px;
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
-      background: #e11d48;
+      background: #e11d74;
       color: #fff;
-      transition: transform .12s ease, opacity .15s ease;
+      box-shadow: 0 6px 18px rgba(225, 29, 116, 0.35);
+      transition: transform 0.12s ease;
     }
     button.secondary {
-      background: #262d3d;
-      color: #e5e7eb;
+      background: #232836;
+      color: #f3f4f6;
+      box-shadow: none;
     }
-    button:active { transform: scale(.97); }
-    .msg {
-      min-height: 22px;
-      font-size: 14px;
-      color: #fda4af;
-      text-align: center;
+    button:active {
+      transform: scale(0.95);
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <canvas id="c" width="700" height="700"></canvas>
+  <div class="wrap">
+    <canvas id="c" width="760" height="720"></canvas>
     <div class="controls">
-      <button id="replayBtn">إعادة الرسم</button>
-      <button id="speedBtn" class="secondary">السرعة: 1x</button>
-      <button id="instantBtn" class="secondary">إظهار الكل</button>
+      <button id="heartBtn">♥ قلب (H)</button>
+      <button id="bgBtn" class="secondary">الخلفية (S)</button>
+      <button id="clearBtn" class="secondary">مسح الإضافات (C)</button>
     </div>
   </div>
-  <div class="msg" id="msg">اضغط على الوردة لتأثير خاص</div>
 
   <script>
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
-    const msg = document.getElementById("msg");
 
-    // تسجيل خطوات الرسم (مسارات + تعبئة + لون)
-    const steps = [];
-    let x = canvas.width / 2 + 10;
-    let y = canvas.height / 2 + 10;
-    let angle = 0;
-    let penDown = true;
-    let currentFill = null;
-    let currentPath = [];
-    let currentStroke = "#111";
-    let currentWidth = 2;
+    const palette = [
+      ["mediumvioletred", "hotpink"],
+      ["#9b2c7c", "#e685c8"],
+      ["#c94a53", "#ff9aa2"],
+      ["#6a4c93", "#b892ff"],
+    ];
+    let paletteIndex = 0;
 
-    const rad = d => (d * Math.PI) / 180;
+    const bgColors = ["aliceblue", "#fff5f8", "#f3f9ff", "#fdf6ec"];
+    let bgIndex = 0;
 
-    function flushPath() {
-      if (currentPath.length > 1) {
-        steps.push({
-          points: currentPath.slice(),
-          fill: currentFill,
-          stroke: currentStroke,
-          lineWidth: currentWidth
-        });
-      }
-      currentPath = [];
+    const miniFlowers = [];
+    const hearts = [];
+
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const toCanvas = (tx, ty) => [canvas.width / 2 + tx, canvas.height / 2 - ty];
+
+    function turtlePath(tx, ty, headingDeg, commands) {
+      let x = tx, y = ty, h = headingDeg;
+      ctx.beginPath();
+      let [cx, cy] = toCanvas(x, y);
+      ctx.moveTo(cx, cy);
+
+      const moveFwd = (dist) => {
+        x += Math.cos(toRad(h)) * dist;
+        y += Math.sin(toRad(h)) * dist;
+        [cx, cy] = toCanvas(x, y);
+        ctx.lineTo(cx, cy);
+      };
+
+      const drawCircle = (radius, extent) => {
+        const steps = Math.max(18, Math.round(Math.abs(extent) / 4));
+        const dAngle = (extent / steps) * (radius >= 0 ? 1 : -1);
+        const stepLen = (2 * Math.PI * Math.abs(radius) * (Math.abs(extent) / 360)) / steps;
+        for (let i = 0; i < steps; i++) {
+          h += dAngle / 2;
+          moveFwd(stepLen);
+          h += dAngle / 2;
+        }
+      };
+
+      commands({
+        fd: moveFwd,
+        left: (a) => (h += a),
+        right: (a) => (h -= a),
+        circle: drawCircle,
+      });
+
+      return { x, y, h };
     }
 
-    function beginShape(fillColor = null) {
-      flushPath();
-      currentFill = fillColor;
-      currentPath = [{ x, y, draw: false }];
+    function drawPetal(tx, ty, headingDeg, size, outline, fill, lineWidth = 2) {
+      turtlePath(tx, ty, headingDeg, (t) => {
+        t.right(35);
+        t.circle(size, 70);
+        t.left(110);
+        t.circle(size, 70);
+        t.left(145);
+      });
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
     }
 
-    function endShape() {
-      flushPath();
-      currentFill = null;
+    function drawHeart(tx, ty, size, color) {
+      turtlePath(tx, ty, 0, (t) => {
+        t.left(140);
+        t.fd(size);
+        t.circle(-size * 0.5, 200);
+        t.left(120);
+        t.circle(-size * 0.5, 200);
+        t.fd(size);
+      });
+      ctx.fillStyle = color;
+      ctx.fill();
     }
 
-    function goto(nx, ny) {
-      const cx = canvas.width / 2 + nx;
-      const cy = canvas.height / 2 - ny;
-      currentPath.push({ x: cx, y: cy, draw: penDown });
-      x = cx;
-      y = cy;
+    function drawDot(tx, ty, diameter, color) {
+      const [cx, cy] = toCanvas(tx, ty);
+      ctx.beginPath();
+      ctx.arc(cx, cy, diameter / 2, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
     }
 
-    function fd(dist) {
-      const nx = x + Math.cos(rad(-angle)) * dist;
-      const ny = y + Math.sin(rad(-angle)) * dist;
-      currentPath.push({ x: nx, y: ny, draw: penDown });
-      x = nx;
-      y = ny;
-    }
-
-    function circle(radius, extent = 360) {
-      const count = Math.max(12, Math.abs(Math.round(extent / 6)));
-      const stepAngle = extent / count;
-      const sign = radius >= 0 ? 1 : -1;
-      const r = Math.abs(radius);
-
-      for (let i = 0; i < count; i++) {
-        angle += sign * stepAngle;
-        const stepLen = 2 * Math.PI * r * (Math.abs(stepAngle) / 360);
-        fd(stepLen);
-      }
-    }
-
-    // بناء مسار الوردة
-    penDown = false;
-    goto(10, -10);
-    penDown = true;
-
-    beginShape("red");
-    circle(10, 180);
-    circle(25, 110);
-    angle += 50;
-    circle(60, 45);
-    circle(20, 170);
-    angle -= 24;
-    fd(30);
-    angle += 10;
-    circle(30, 110);
-    fd(20);
-    angle += 40;
-    circle(90, 70);
-    circle(30, 150);
-    angle -= 30;
-    fd(15);
-    circle(80, 90);
-    angle += 15;
-    fd(45);
-    angle -= 165;
-    fd(20);
-    angle += 155;
-    circle(150, 80);
-    angle += 50;
-    circle(150, 90);
-    endShape();
-
-    beginShape(null);
-    angle += 150;
-    circle(-90, 70);
-    angle += 20;
-    circle(75, 105);
-    angle = -60;
-    circle(80, 98);
-    circle(-90, 40);
-    endShape();
-
-    beginShape(null);
-    angle += 180;
-    circle(90, 40);
-    circle(-80, 98);
-    angle = 83;
-    endShape();
-
-    fd(30);
-    angle += 90;
-    fd(25);
-    angle += 45;
-
-    beginShape("green");
-    circle(-80, 90);
-    angle -= 90;
-    circle(-80, 90);
-    endShape();
-
-    angle -= 135;
-    fd(60);
-    angle += 180;
-    fd(85);
-    angle += 90;
-    fd(80);
-
-    angle -= 90;
-    angle -= 45;
-
-    beginShape("green");
-    circle(80, 90);
-    angle += 90;
-    circle(80, 90);
-    endShape();
-
-    beginShape(null);
-    angle += 135;
-    fd(60);
-    angle += 180;
-    fd(60);
-    angle -= 90;
-    circle(200, 60);
-    endShape();
-
-    // تسطيح النقاط للتحريك
-    const flat = [];
-    steps.forEach(s => {
-      for (let i = 1; i < s.points.length; i++) {
-        flat.push({
-          from: s.points[i - 1],
-          to: s.points[i],
-          fill: s.fill,
-          stroke: s.stroke,
-          lineWidth: s.lineWidth,
-          stepObj: s,
-          idx: i
-        });
-      }
-    });
-
-    let progress = 0;
-    let speed = 1;
-    let rafId = null;
-    let hearts = [];
-
-    function drawFrame(limit, showAll = false) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#ffffff";
+    function drawMainFlowerAndName() {
+      // الخلفية
+      ctx.fillStyle = bgColors[bgIndex];
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // رسم الأشكال المكتملة أو الجزئية
-      const drawnUpTo = new Map();
-      const maxIdx = showAll ? flat.length : Math.min(flat.length, Math.floor(limit));
+      // الساق
+      const [sx1, sy1] = toCanvas(0, -220);
+      const [sx2, sy2] = toCanvas(0, 70);
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx2, sy2);
+      ctx.strokeStyle = "forestgreen";
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.stroke();
 
-      for (let i = 0; i < maxIdx; i++) {
-        const item = flat[i];
-        drawnUpTo.set(item.stepObj, item.idx);
+      // الورقتان
+      drawPetal(0, -150, 135, 80, "darkgreen", "limegreen", 2);
+      drawPetal(0, -150, 45, 80, "darkgreen", "limegreen", 2);
+
+      // 12 بتلة حول المركز
+      for (let i = 0; i < 12; i++) {
+        drawPetal(0, 70, 90 + i * 30, 120, "mediumvioletred", "hotpink", 2);
       }
 
-      steps.forEach(s => {
-        const last = showAll ? s.points.length - 1 : (drawnUpTo.get(s) || 0);
-        if (last < 1) return;
+      // المركز
+      drawDot(0, 70, 64, "darkorange");
+      drawDot(0, 70, 40, "gold");
 
-        ctx.beginPath();
-        ctx.moveTo(s.points[0].x, s.points[0].y);
-        for (let i = 1; i <= last; i++) {
-          const p = s.points[i];
-          if (p.draw) ctx.lineTo(p.x, p.y);
-          else ctx.moveTo(p.x, p.y);
+      // الشريط الخلفي للاسم
+      const [bx, by] = toCanvas(-115, -245);
+      ctx.fillStyle = "#fff0f6";
+      ctx.strokeStyle = "#ffd6e7";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.rect(bx, by, 230, 62);
+      ctx.fill();
+      ctx.stroke();
+
+      // ظل واسم تقى
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "italic bold 34px Georgia, serif";
+
+      const [nxS, nyS] = toCanvas(3, -279);
+      ctx.fillStyle = "#f3a8c8";
+      ctx.fillText("✦ تقى ✦", nxS, nyS);
+
+      const [nx, ny] = toCanvas(0, -276);
+      ctx.fillStyle = "#b01e68";
+      ctx.fillText("✦ تقى ✦", nx, ny);
+
+      drawHeart(-145, -272, 11, "hotpink");
+      drawHeart(145, -272, 11, "hotpink");
+
+      // دليل التحكم في الأعلى
+      const [gx, gy] = toCanvas(0, 310);
+      ctx.font = "14px Arial, sans-serif";
+      ctx.fillStyle = "#5c4d7d";
+      ctx.fillText("اضغط: وردة  |  H: قلب  |  S: خلفية  |  C: مسح", gx, gy);
+    }
+
+    function render() {
+      drawMainFlowerAndName();
+
+      for (const f of miniFlowers) {
+        for (let i = 0; i < 6; i++) {
+          drawPetal(f.x, f.y, 90 + i * 60, 28, f.outline, f.fill, 1.5);
         }
-        if (s.fill && (showAll || last === s.points.length - 1)) {
-          ctx.fillStyle = s.fill;
-          ctx.fill();
-        }
-        ctx.strokeStyle = s.stroke;
-        ctx.lineWidth = s.lineWidth;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.stroke();
-      });
-
-      // مؤشر القلم أثناء الرسم
-      if (!showAll && maxIdx < flat.length) {
-        const cur = flat[maxIdx].to;
-        ctx.beginPath();
-        ctx.arc(cur.x, cur.y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = "#e11d48";
-        ctx.fill();
+        drawDot(f.x, f.y, 14, "gold");
       }
 
-      // قلوب تفاعلية عند النقر
-      hearts = hearts.filter(h => h.alpha > 0.02);
-      hearts.forEach(h => {
-        ctx.save();
-        ctx.globalAlpha = h.alpha;
-        ctx.fillStyle = "#e11d48";
-        ctx.font = `${h.size}px sans-serif`;
-        ctx.fillText("♥", h.x, h.y);
-        ctx.restore();
-        h.y -= 1.4;
-        h.alpha -= 0.02;
-      });
-    }
-
-    function animate() {
-      progress += 2.2 * speed;
-      const done = progress >= flat.length;
-      drawFrame(progress, done);
-      if (!done || hearts.length > 0) {
-        rafId = requestAnimationFrame(animate);
-      } else {
-        msg.textContent = "اكتمل الرسم — اضغط على الوردة لإرسال قلوب";
+      for (const h of hearts) {
+        drawHeart(h.x, h.y, h.size, h.color);
       }
     }
 
-    function startAnim() {
-      cancelAnimationFrame(rafId);
-      progress = 0;
-      msg.textContent = "جاري الرسم...";
-      animate();
+    function plantMiniFlower(tx, ty) {
+      const [outline, fill] = palette[paletteIndex % palette.length];
+      paletteIndex++;
+      miniFlowers.push({ x: tx, y: ty, outline, fill });
+      render();
     }
 
-    document.getElementById("replayBtn").onclick = startAnim;
+    function addRandomHeart() {
+      const x = Math.floor(Math.random() * 601) - 300;
+      const y = Math.floor(Math.random() * 421) - 180;
+      const colors = ["hotpink", "#ff758f", "#c9184a", "#f78fb3"];
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      const size = Math.floor(Math.random() * 9) + 10;
+      hearts.push({ x, y, size, color });
+      render();
+    }
 
-    const speeds = [1, 2, 4];
-    let sIdx = 0;
-    document.getElementById("speedBtn").onclick = (e) => {
-      sIdx = (sIdx + 1) % speeds.length;
-      speed = speeds[sIdx];
-      e.target.textContent = `السرعة: ${speed}x`;
-    };
+    function cycleBackground() {
+      bgIndex = (bgIndex + 1) % bgColors.length;
+      render();
+    }
 
-    document.getElementById("instantBtn").onclick = () => {
-      cancelAnimationFrame(rafId);
-      progress = flat.length;
-      drawFrame(flat.length, true);
-      msg.textContent = "تم إظهار الوردة كاملة";
-    };
+    function clearEffects() {
+      miniFlowers.length = 0;
+      hearts.length = 0;
+      render();
+    }
 
     canvas.addEventListener("click", (e) => {
       const rect = canvas.getBoundingClientRect();
-      const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
-      const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
-      for (let i = 0; i < 6; i++) {
-        hearts.push({
-          x: px + (Math.random() - 0.5) * 40,
-          y: py + (Math.random() - 0.5) * 20,
-          size: 18 + Math.random() * 14,
-          alpha: 1
-        });
-      }
-      if (progress >= flat.length) {
-        cancelAnimationFrame(rafId);
-        animate();
-      }
+      const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      const tx = cx - canvas.width / 2;
+      const ty = canvas.height / 2 - cy;
+      plantMiniFlower(tx, ty);
     });
 
-    startAnim();
+    document.getElementById("heartBtn").addEventListener("click", addRandomHeart);
+    document.getElementById("bgBtn").addEventListener("click", cycleBackground);
+    document.getElementById("clearBtn").addEventListener("click", clearEffects);
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "h") addRandomHeart();
+      else if (k === "s") cycleBackground();
+      else if (k === "c") clearEffects();
+    });
+
+    render();
   </script>
 </body>
 </html>
