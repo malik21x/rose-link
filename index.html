@@ -3,359 +3,113 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Interactive Flower for Tuqa</title>
+  <title>متحفنا الثلاثي الأبعاد</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: 12px;
-      background: #0d0f14;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    .wrap {
-      width: min(96vw, 720px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
-    canvas {
-      width: 100%;
-      height: auto;
-      display: block;
-      border-radius: 18px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.5);
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    .status {
-      color: #f9a8d4;
-      font-size: 14px;
-      font-weight: 600;
-      min-height: 20px;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: center;
-    }
-    button {
-      border: 0;
-      border-radius: 999px;
-      padding: 10px 16px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      background: #e11d74;
-      color: #fff;
-      box-shadow: 0 6px 18px rgba(225, 29, 116, 0.35);
-      transition: transform 0.12s ease;
-    }
-    button.secondary {
-      background: #232836;
-      color: #f3f4f6;
-      box-shadow: none;
-    }
-    button:active {
-      transform: scale(0.95);
+    body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; }
+    #hud {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.65); color: #fff; padding: 10px 16px;
+      border-radius: 12px; font-size: 14px;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="status" id="status">جاري رسم الساق...</div>
-    <canvas id="c" width="760" height="720"></canvas>
-    <div class="controls">
-      <button id="replayBtn">إعادة الرسم</button>
-      <button id="heartBtn">♥ قلب (H)</button>
-      <button id="bgBtn" class="secondary">الخلفية (S)</button>
-      <button id="clearBtn" class="secondary">مسح الإضافات (C)</button>
-    </div>
-  </div>
+  <div id="hud">استخدم الأسهم أو WASD للتنقل • اسحب بالماوس للنظر</div>
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 
-  <script>
-    const canvas = document.getElementById("c");
-    const ctx = canvas.getContext("2d");
-    const statusEl = document.getElementById("status");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x18181b);
 
-    const palette = [
-      ["mediumvioletred", "hotpink"],
-      ["#9b2c7c", "#e685c8"],
-      ["#c94a53", "#ff9aa2"],
-      ["#6a4c93", "#b892ff"],
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0, 1.7, 7);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    dirLight.position.set(3, 8, 5);
+    scene.add(dirLight);
+
+    // الأرضية والجدران
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.8 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 5, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x27272a })
+    );
+    backWall.position.set(0, 2.5, -3);
+    scene.add(backWall);
+
+    // لوحات الصور (استبدل الروابط بصورك)
+    const photos = [
+      'https://picsum.photos/id/1015/800/600',
+      'https://picsum.photos/id/1025/800/600',
+      'https://picsum.photos/id/1035/800/600'
     ];
-    let paletteIndex = 0;
+    const loader = new THREE.TextureLoader();
 
-    const bgColors = ["aliceblue", "#fff5f8", "#f3f9ff", "#fdf6ec"];
-    let bgIndex = 0;
+    photos.forEach((url, i) => {
+      const x = (i - 1) * 4.2;
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 2.0, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xfafafa })
+      );
+      frame.position.set(x, 2.1, -2.75);
+      scene.add(frame);
 
-    const miniFlowers = [];
-    const hearts = [];
-
-    // مراحل الرسم (0 = الساق، 1 = الورقتان، 2..13 = البتلات، 14 = المركز، 15 = الاسم والقلوب)
-    const TOTAL_STEPS = 16;
-    let currentStep = 0;
-    let stepProgress = 0; // 0 إلى 1 للخطوات التدريجية
-    let animId = null;
-
-    const toRad = (deg) => (deg * Math.PI) / 180;
-    const toCanvas = (tx, ty) => [canvas.width / 2 + tx, canvas.height / 2 - ty];
-
-    function turtlePath(tx, ty, headingDeg, commands) {
-      let x = tx, y = ty, h = headingDeg;
-      ctx.beginPath();
-      let [cx, cy] = toCanvas(x, y);
-      ctx.moveTo(cx, cy);
-
-      const moveFwd = (dist) => {
-        x += Math.cos(toRad(h)) * dist;
-        y += Math.sin(toRad(h)) * dist;
-        [cx, cy] = toCanvas(x, y);
-        ctx.lineTo(cx, cy);
-      };
-
-      const drawCircle = (radius, extent) => {
-        const steps = Math.max(18, Math.round(Math.abs(extent) / 4));
-        const dAngle = (extent / steps) * (radius >= 0 ? 1 : -1);
-        const stepLen = (2 * Math.PI * Math.abs(radius) * (Math.abs(extent) / 360)) / steps;
-        for (let i = 0; i < steps; i++) {
-          h += dAngle / 2;
-          moveFwd(stepLen);
-          h += dAngle / 2;
-        }
-      };
-
-      commands({
-        fd: moveFwd,
-        left: (a) => (h += a),
-        right: (a) => (h -= a),
-        circle: drawCircle,
+      loader.load(url, (tex) => {
+        const art = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.3, 1.7),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        art.position.set(x, 2.1, -2.68);
+        scene.add(art);
       });
-    }
-
-    function drawPetal(tx, ty, headingDeg, size, outline, fill, lineWidth = 2) {
-      turtlePath(tx, ty, headingDeg, (t) => {
-        t.right(35);
-        t.circle(size, 70);
-        t.left(110);
-        t.circle(size, 70);
-        t.left(145);
-      });
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-
-    function drawHeart(tx, ty, size, color) {
-      turtlePath(tx, ty, 0, (t) => {
-        t.left(140);
-        t.fd(size);
-        t.circle(-size * 0.5, 200);
-        t.left(120);
-        t.circle(-size * 0.5, 200);
-        t.fd(size);
-      });
-      ctx.fillStyle = color;
-      ctx.fill();
-    }
-
-    function drawDot(tx, ty, diameter, color) {
-      const [cx, cy] = toCanvas(tx, ty);
-      ctx.beginPath();
-      ctx.arc(cx, cy, diameter / 2, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-    }
-
-    function drawStem(ratio) {
-      const [sx1, sy1] = toCanvas(0, -220);
-      const [sx2, sy2] = toCanvas(0, 70);
-      const curY = sy1 + (sy2 - sy1) * ratio;
-
-      ctx.beginPath();
-      ctx.moveTo(sx1, sy1);
-      ctx.lineTo(sx2, curY);
-      ctx.strokeStyle = "forestgreen";
-      ctx.lineWidth = 10;
-      ctx.lineCap = "round";
-      ctx.stroke();
-    }
-
-    function drawNameRibbon() {
-      const [bx, by] = toCanvas(-115, -245);
-      ctx.fillStyle = "#fff0f6";
-      ctx.strokeStyle = "#ffd6e7";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.rect(bx, by, 230, 62);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "italic bold 34px Georgia, serif";
-
-      const [nxS, nyS] = toCanvas(3, -279);
-      ctx.fillStyle = "#f3a8c8";
-      ctx.fillText("✦ تقى ✦", nxS, nyS);
-
-      const [nx, ny] = toCanvas(0, -276);
-      ctx.fillStyle = "#b01e68";
-      ctx.fillText("✦ تقى ✦", nx, ny);
-
-      drawHeart(-145, -272, 11, "hotpink");
-      drawHeart(145, -272, 11, "hotpink");
-    }
-
-    function render() {
-      ctx.fillStyle = bgColors[bgIndex];
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // دليل التحكم في الأعلى
-      const [gx, gy] = toCanvas(0, 310);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "14px Arial, sans-serif";
-      ctx.fillStyle = "#5c4d7d";
-      ctx.fillText("اضغط: وردة  |  H: قلب  |  S: خلفية  |  C: مسح", gx, gy);
-
-      // الخطوة 0: الساق
-      if (currentStep > 0) {
-        drawStem(1);
-      } else {
-        drawStem(stepProgress);
-      }
-
-      // الخطوة 1: الورقتان
-      if (currentStep >= 1) {
-        const leafScale = currentStep > 1 ? 1 : stepProgress;
-        drawPetal(0, -150, 135, 80 * leafScale, "darkgreen", "limegreen", 2);
-        if (currentStep > 1 || stepProgress > 0.45) {
-          drawPetal(0, -150, 45, 80 * leafScale, "darkgreen", "limegreen", 2);
-        }
-      }
-
-      // الخطوات 2..13: البتلات الـ 12 واحدة تلو الأخرى
-      const petalCount = Math.max(0, Math.min(12, currentStep - 1));
-      for (let i = 0; i < petalCount; i++) {
-        drawPetal(0, 70, 90 + i * 30, 120, "mediumvioletred", "hotpink", 2);
-      }
-
-      // الخطوة 14: المركز
-      if (currentStep >= 14) {
-        drawDot(0, 70, 64, "darkorange");
-        drawDot(0, 70, 40, "gold");
-      }
-
-      // الخطوة 15: شريط واسم تقى
-      if (currentStep >= 15) {
-        drawNameRibbon();
-      }
-
-      // العناصر التفاعلية المضافة
-      for (const f of miniFlowers) {
-        for (let i = 0; i < 6; i++) {
-          drawPetal(f.x, f.y, 90 + i * 60, 28, f.outline, f.fill, 1.5);
-        }
-        drawDot(f.x, f.y, 14, "gold");
-      }
-
-      for (const h of hearts) {
-        drawHeart(h.x, h.y, h.size, h.color);
-      }
-    }
-
-    function updateStatus() {
-      if (currentStep === 0) statusEl.textContent = "الخطوة 1: رسم الساق...";
-      else if (currentStep === 1) statusEl.textContent = "الخطوة 2: رسم الورقتين...";
-      else if (currentStep <= 13) statusEl.textContent = `الخطوة ${currentStep + 1}: رسم البتلة ${currentStep - 1} من 12...`;
-      else if (currentStep === 14) statusEl.textContent = "الخطوة 15: رسم مركز الوردة...";
-      else statusEl.textContent = "اكتملت الوردة — اضغط في أي مكان لزراعة وردة";
-    }
-
-    function animateSteps() {
-      stepProgress += 0.14;
-      if (stepProgress >= 1) {
-        stepProgress = 0;
-        currentStep++;
-      }
-      updateStatus();
-      render();
-
-      if (currentStep < TOTAL_STEPS) {
-        animId = requestAnimationFrame(animateSteps);
-      } else {
-        currentStep = TOTAL_STEPS;
-        render();
-      }
-    }
-
-    function startDrawing() {
-      cancelAnimationFrame(animId);
-      currentStep = 0;
-      stepProgress = 0;
-      animateSteps();
-    }
-
-    function plantMiniFlower(tx, ty) {
-      const [outline, fill] = palette[paletteIndex % palette.length];
-      paletteIndex++;
-      miniFlowers.push({ x: tx, y: ty, outline, fill });
-      render();
-    }
-
-    function addRandomHeart() {
-      const x = Math.floor(Math.random() * 601) - 300;
-      const y = Math.floor(Math.random() * 421) - 180;
-      const colors = ["hotpink", "#ff758f", "#c9184a", "#f78fb3"];
-      const color = colors[Math.floor(Math.random() * colors.length)];
-      const size = Math.floor(Math.random() * 9) + 10;
-      hearts.push({ x, y, size, color });
-      render();
-    }
-
-    function cycleBackground() {
-      bgIndex = (bgIndex + 1) % bgColors.length;
-      render();
-    }
-
-    function clearEffects() {
-      miniFlowers.length = 0;
-      hearts.length = 0;
-      render();
-    }
-
-    canvas.addEventListener("click", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
-      const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
-      const tx = cx - canvas.width / 2;
-      const ty = canvas.height / 2 - cy;
-      plantMiniFlower(tx, ty);
     });
 
-    document.getElementById("replayBtn").addEventListener("click", startDrawing);
-    document.getElementById("heartBtn").addEventListener("click", addRandomHeart);
-    document.getElementById("bgBtn").addEventListener("click", cycleBackground);
-    document.getElementById("clearBtn").addEventListener("click", clearEffects);
+    // تحكم بسيط بالكيبورد والسحب
+    const keys = {};
+    addEventListener('keydown', (e) => keys[e.key.toLowerCase()] = true);
+    addEventListener('keyup', (e) => keys[e.key.toLowerCase()] = false);
 
-    window.addEventListener("keydown", (e) => {
-      const k = e.key.toLowerCase();
-      if (k === "h") addRandomHeart();
-      else if (k === "s") cycleBackground();
-      else if (k === "c") clearEffects();
+    let dragging = false, prevX = 0, yaw = 0;
+    addEventListener('pointerdown', (e) => { dragging = true; prevX = e.clientX; });
+    addEventListener('pointerup', () => dragging = false);
+    addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      yaw -= (e.clientX - prevX) * 0.005;
+      prevX = e.clientX;
     });
 
-    startDrawing();
+    function animate() {
+      requestAnimationFrame(animate);
+      const speed = 0.08;
+      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+      if (keys['w'] || keys['arrowup']) camera.position.addScaledVector(forward, speed);
+      if (keys['s'] || keys['arrowdown']) camera.position.addScaledVector(forward, -speed);
+      if (keys['d'] || keys['arrowright']) camera.position.addScaledVector(right, speed);
+      if (keys['a'] || keys['arrowleft']) camera.position.addScaledVector(right, -speed);
+
+      camera.rotation.y = yaw;
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
   </script>
 </body>
 </html>
